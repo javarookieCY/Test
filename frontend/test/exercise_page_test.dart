@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_application_1/features/exercise/add_exercise_page.dart';
+import 'package:flutter_application_1/features/exercise/exercise_page.dart';
+import 'package:flutter_application_1/features/exercise/models/exercise_option.dart';
+import 'package:flutter_application_1/features/exercise/models/workout_template.dart';
+import 'package:flutter_application_1/features/exercise/theme/exercise_palette.dart';
+import 'package:flutter_application_1/features/exercise/widgets/add_selection_fab.dart';
+import 'package:flutter_application_1/features/exercise/widgets/exercise_option_tile.dart';
+import 'package:flutter_application_1/utils/constants.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('WorkoutTemplate encapsulates exercises as an unmodifiable list', () {
+    final List<WorkoutExerciseItem> source = <WorkoutExerciseItem>[
+      const WorkoutExerciseItem(name: '深蹲 (槓鈴)', sets: 3),
+    ];
+    final WorkoutTemplate template = WorkoutTemplate(
+      id: 'leg_day',
+      title: '腿部訓練',
+      exercises: source,
+    );
+
+    source.add(const WorkoutExerciseItem(name: '硬舉', sets: 2));
+
+    expect(template.exercises.length, 1);
+    expect(
+      () => template.exercises.add(const WorkoutExerciseItem(name: '弓箭步', sets: 2)),
+      throwsUnsupportedError,
+    );
+  });
+
+  test('WorkoutTemplate.fromOptions builds summary title and exercise items', () {
+    final WorkoutTemplate template = WorkoutTemplate.fromOptions(
+      id: 'custom_1',
+      options: const <ExerciseOption>[
+        ExerciseOption(
+          id: 'chest_1',
+          name: '槓鈴臥推',
+          englishName: 'Barbell Bench Press',
+          bodyGroup: ExerciseBodyGroup.chest,
+          icon: Icons.fitness_center,
+        ),
+        ExerciseOption(
+          id: 'chest_2',
+          name: '上斜啞鈴臥推',
+          englishName: 'Incline Dumbbell Press',
+          bodyGroup: ExerciseBodyGroup.chest,
+          icon: Icons.fitness_center,
+        ),
+        ExerciseOption(
+          id: 'abs_1',
+          name: '捲腹',
+          englishName: 'Crunch',
+          bodyGroup: ExerciseBodyGroup.abs,
+          icon: Icons.self_improvement,
+        ),
+      ],
+    );
+
+    expect(template.title, '胸, 腹');
+    expect(template.isNew, isTrue);
+    expect(template.exercises.map((WorkoutExerciseItem e) => e.displayLabel), <String>[
+      '槓鈴臥推 x3',
+      '上斜啞鈴臥推 x3',
+      '捲腹 x3',
+    ]);
+  });
+
+  test('ExerciseGroupFilter only exposes all and the 5 requested body groups', () {
+    expect(
+      ExerciseGroupFilter.values.map((ExerciseGroupFilter f) => f.label).toList(),
+      <String>['全部', '胸', '背', '肩', '腿', '腹'],
+    );
+  });
+
+  testWidgets('ExercisePage uses app gray palette and renders all controls', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+
+    final Scaffold scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, ElementColors.background);
+
+    final Card firstCard = tester.widget<Card>(find.byType(Card).first);
+    expect(firstCard.color, ElementColors.panelBg);
+
+    expect(find.text('我的樣板'), findsOneWidget);
+    expect(find.text('探索'), findsOneWidget);
+    expect(find.text('新增計劃'), findsOneWidget);
+    expect(find.text('開始訓練'), findsOneWidget);
+
+    expect(find.text('New!'), findsOneWidget);
+    expect(find.text('胸, 肩'), findsOneWidget);
+    expect(find.text('背與二頭'), findsOneWidget);
+    expect(find.text('胸與三頭'), findsOneWidget);
+    expect(find.byIcon(Icons.more_vert), findsNWidgets(3));
+  });
+
+  testWidgets('ExercisePage middle section scrolls vertically while header and FAB stay fixed', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+
+    final double headerTopBefore = tester.getTopLeft(find.text('我的樣板')).dy;
+    final double fabTopBefore = tester.getTopLeft(find.text('開始訓練')).dy;
+    final double cardTopBefore = tester.getTopLeft(find.text('胸, 肩')).dy;
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
+    await tester.pump();
+
+    final double headerTopAfter = tester.getTopLeft(find.text('我的樣板')).dy;
+    final double fabTopAfter = tester.getTopLeft(find.text('開始訓練')).dy;
+    final double cardTopAfter = tester.getTopLeft(find.text('胸, 肩')).dy;
+
+    expect(headerTopAfter, headerTopBefore);
+    expect(fabTopAfter, fabTopBefore);
+    expect(cardTopAfter, lessThan(cardTopBefore));
+  });
+
+  testWidgets('Selecting exercises highlights rows, shows FAB, and creates a new plan on ExercisePage', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+
+    await tester.tap(find.text('新增計劃'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddExercisePage), findsOneWidget);
+    expect(find.byType(AddSelectionFab), findsNothing);
+
+    // 打開左上選單驗證只分「全部、胸、背、肩、腿、腹」並切換至「背」
+    await tester.tap(find.text('全部'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<ExerciseGroupFilter>), findsNWidgets(6));
+    await tester.tap(find.byType(PopupMenuItem<ExerciseGroupFilter>).at(2));
+    await tester.pumpAndSettle();
+
+    // 選取兩個背部動作後，檢查反白背景、打勾與底部數量按鈕
+    await tester.tap(find.text('滑輪下拉'));
+    await tester.pump();
+    await tester.tap(find.text('俯身划船 (槓鈴)'));
+    await tester.pump();
+
+    final Finder selectedTileFinder = find.ancestor(
+      of: find.text('滑輪下拉'),
+      matching: find.byType(ExerciseOptionTile),
+    );
+    final Material selectedMaterial = tester.widget<Material>(
+      find.descendant(of: selectedTileFinder, matching: find.byType(Material)).first,
+    );
+    expect(selectedMaterial.color, ExercisePalette.selectedRow);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    expect(find.byType(AddSelectionFab), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    // 點擊底部新增按鈕後，回到原本頁面並顯示由所選項目組成的計劃
+    await tester.tap(find.byType(AddSelectionFab));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddExercisePage), findsNothing);
+    expect(find.text('背'), findsOneWidget);
+    expect(find.text('滑輪下拉 x3'), findsNWidgets(2)); // 新計劃 + 原先「背與二頭」範本
+    expect(find.text('俯身划船 (槓鈴) x3'), findsNWidgets(2));
+    expect(find.byIcon(Icons.more_vert), findsNWidgets(4));
+  });
+}
