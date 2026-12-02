@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/features/exercise/add_exercise_page.dart';
+import 'package:flutter_application_1/features/exercise/edit_template_page.dart';
 import 'package:flutter_application_1/features/exercise/exercise_page.dart';
 import 'package:flutter_application_1/features/exercise/models/exercise_option.dart';
 import 'package:flutter_application_1/features/exercise/models/workout_template.dart';
+import 'package:flutter_application_1/features/exercise/template_detail_page.dart';
 import 'package:flutter_application_1/features/exercise/theme/exercise_palette.dart';
 import 'package:flutter_application_1/features/exercise/widgets/add_selection_fab.dart';
 import 'package:flutter_application_1/features/exercise/widgets/exercise_option_tile.dart';
@@ -29,7 +31,7 @@ void main() {
     );
   });
 
-  test('WorkoutTemplate.fromOptions builds summary title and exercise items', () {
+  test('WorkoutTemplate.fromOptions builds summary title, category labels, and exercise items', () {
     final WorkoutTemplate template = WorkoutTemplate.fromOptions(
       id: 'custom_1',
       options: const <ExerciseOption>[
@@ -63,6 +65,11 @@ void main() {
       '槓鈴臥推 x3',
       '上斜啞鈴臥推 x3',
       '捲腹 x3',
+    ]);
+    expect(template.exercises.map((WorkoutExerciseItem e) => e.categoryLabel), <String?>[
+      '胸',
+      '胸',
+      '腹',
     ]);
   });
 
@@ -134,14 +141,12 @@ void main() {
     expect(find.byType(AddExercisePage), findsOneWidget);
     expect(find.byType(AddSelectionFab), findsNothing);
 
-    // 打開左上選單驗證只分「全部、胸、背、肩、腿、腹」並切換至「背」
     await tester.tap(find.text('全部'));
     await tester.pumpAndSettle();
     expect(find.byType(PopupMenuItem<ExerciseGroupFilter>), findsNWidgets(6));
     await tester.tap(find.byType(PopupMenuItem<ExerciseGroupFilter>).at(2));
     await tester.pumpAndSettle();
 
-    // 選取兩個背部動作後，檢查反白背景、打勾與底部數量按鈕
     await tester.tap(find.text('滑輪下拉'));
     await tester.pump();
     await tester.tap(find.text('俯身划船 (槓鈴)'));
@@ -159,14 +164,91 @@ void main() {
     expect(find.byType(AddSelectionFab), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
 
-    // 點擊底部新增按鈕後，回到原本頁面並顯示由所選項目組成的計劃
     await tester.tap(find.byType(AddSelectionFab));
     await tester.pumpAndSettle();
 
     expect(find.byType(AddExercisePage), findsNothing);
     expect(find.text('背'), findsOneWidget);
-    expect(find.text('滑輪下拉 x3'), findsNWidgets(2)); // 新計劃 + 原先「背與二頭」範本
+    expect(find.text('滑輪下拉 x3'), findsNWidgets(2));
     expect(find.text('俯身划船 (槓鈴) x3'), findsNWidgets(2));
-    expect(find.byIcon(Icons.more_vert), findsNWidgets(4));
+
+    await tester.scrollUntilVisible(
+      find.text('胸與三頭'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('胸與三頭'), findsOneWidget);
+  });
+
+  testWidgets('TemplateDetailPage supports EditTemplatePage and delete confirmation flow', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+
+    await tester.tap(find.text('胸, 肩'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TemplateDetailPage), findsOneWidget);
+    expect(find.text('平臥划舉 (啞鈴) x 1'), findsOneWidget);
+
+    // 進入編輯模式並新增一組 + 修改標題
+    await tester.tap(find.text('編輯'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EditTemplatePage), findsOneWidget);
+    expect(find.text('編輯模式'), findsOneWidget);
+    expect(find.text('儲存'), findsOneWidget);
+    expect(find.text('新增筆記'), findsOneWidget);
+    expect(find.text('組'), findsNWidgets(2));
+    expect(find.text('kg'), findsNWidgets(2));
+    expect(find.text('次數'), findsNWidgets(2));
+
+    await tester.enterText(find.byType(TextField).first, '胸肩強化');
+    await tester.tap(find.text('新增組').first);
+    await tester.pump();
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EditTemplatePage), findsNothing);
+    expect(find.text('胸肩強化'), findsOneWidget);
+    expect(find.text('平臥划舉 (啞鈴) x 2'), findsOneWidget);
+
+    // 更多動作 -> 刪除 -> 確認刪除計劃?
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('刪除'), findsOneWidget);
+
+    await tester.tap(find.text('刪除'));
+    await tester.pumpAndSettle();
+    expect(find.text('確認刪除計劃?'), findsOneWidget);
+
+    await tester.tap(find.text('刪除').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TemplateDetailPage), findsNothing);
+    expect(find.text('胸肩強化'), findsNothing);
+    expect(find.text('背與二頭'), findsOneWidget);
+  });
+
+  testWidgets('WorkoutTemplateCard more button opens delete action and confirmation dialog', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.pumpAndSettle();
+    expect(find.text('刪除'), findsOneWidget);
+
+    await tester.tap(find.text('刪除'));
+    await tester.pumpAndSettle();
+    expect(find.text('確認刪除計劃?'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('胸, 肩'), findsOneWidget);
   });
 }

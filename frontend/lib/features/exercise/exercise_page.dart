@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'add_exercise_page.dart';
 import 'models/exercise_option.dart';
 import 'models/workout_template.dart';
+import 'template_detail_page.dart';
 import 'theme/exercise_palette.dart';
 import 'widgets/create_template_button.dart';
 import 'widgets/exercise_header.dart';
 import 'widgets/start_workout_fab.dart';
+import 'widgets/template_delete_flow.dart';
 import 'widgets/workout_template_card.dart';
 
 /// 運動頁面（導覽列第二個按鈕）：顯示「我的樣板」列表與相關操作按鈕。
@@ -31,28 +33,78 @@ class _ExercisePageState extends State<ExercisePage>
       title: '胸, 肩',
       isNew: true,
       exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(name: '平臥划舉 (啞鈴)', sets: 1),
-        WorkoutExerciseItem(name: '阿諾肩推 (啞鈴)', sets: 1),
+        WorkoutExerciseItem(
+          name: '平臥划舉 (啞鈴)',
+          sets: 1,
+          categoryLabel: '胸',
+          icon: Icons.fitness_center,
+        ),
+        WorkoutExerciseItem(
+          name: '阿諾肩推 (啞鈴)',
+          sets: 1,
+          categoryLabel: '肩',
+          icon: Icons.sports_gymnastics,
+        ),
       ],
     ),
     WorkoutTemplate(
       id: 'back_biceps',
       title: '背與二頭',
       exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(name: '滑輪下拉', sets: 3),
-        WorkoutExerciseItem(name: '俯身划船 (槓鈴)', sets: 3),
-        WorkoutExerciseItem(name: '二頭彎舉 (啞鈴)', sets: 3),
-        WorkoutExerciseItem(name: '牧師椅彎舉 (啞鈴)', sets: 3),
+        WorkoutExerciseItem(
+          name: '滑輪下拉',
+          sets: 3,
+          categoryLabel: '背',
+          icon: Icons.accessibility_new,
+        ),
+        WorkoutExerciseItem(
+          name: '俯身划船 (槓鈴)',
+          sets: 3,
+          categoryLabel: '背',
+          icon: Icons.accessibility_new,
+        ),
+        WorkoutExerciseItem(
+          name: '二頭彎舉 (啞鈴)',
+          sets: 3,
+          categoryLabel: '手臂',
+          icon: Icons.fitness_center,
+        ),
+        WorkoutExerciseItem(
+          name: '牧師椅彎舉 (啞鈴)',
+          sets: 3,
+          categoryLabel: '手臂',
+          icon: Icons.fitness_center,
+        ),
       ],
     ),
     WorkoutTemplate(
       id: 'chest_triceps',
       title: '胸與三頭',
       exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(name: '臥推 (槓鈴)', sets: 3),
-        WorkoutExerciseItem(name: '上斜臥推 (槓鈴)', sets: 3),
-        WorkoutExerciseItem(name: '頭顱粉碎者 (啞鈴)', sets: 3),
-        WorkoutExerciseItem(name: '三頭肌下壓 (滑輪)', sets: 3),
+        WorkoutExerciseItem(
+          name: '臥推 (槓鈴)',
+          sets: 3,
+          categoryLabel: '胸',
+          icon: Icons.fitness_center,
+        ),
+        WorkoutExerciseItem(
+          name: '上斜臥推 (槓鈴)',
+          sets: 3,
+          categoryLabel: '胸',
+          icon: Icons.fitness_center,
+        ),
+        WorkoutExerciseItem(
+          name: '頭顱粉碎者 (啞鈴)',
+          sets: 3,
+          categoryLabel: '手臂',
+          icon: Icons.fitness_center,
+        ),
+        WorkoutExerciseItem(
+          name: '三頭肌下壓 (滑輪)',
+          sets: 3,
+          categoryLabel: '手臂',
+          icon: Icons.fitness_center,
+        ),
       ],
     ),
   ];
@@ -90,6 +142,49 @@ class _ExercisePageState extends State<ExercisePage>
 
     setState(() {
       _templates.insert(0, newTemplate);
+    });
+  }
+
+  Future<void> _openTemplateDetail(int index) async {
+    final WorkoutTemplate target = _templates[index];
+    final TemplateDetailResult? result =
+        await Navigator.of(context).push<TemplateDetailResult>(
+      MaterialPageRoute<TemplateDetailResult>(
+        builder: (BuildContext context) => TemplateDetailPage(
+          template: target,
+        ),
+      ),
+    );
+
+    if (!mounted || result == null) {
+      return;
+    }
+
+    setState(() {
+      if (result.isDeleted) {
+        _templates.removeWhere((WorkoutTemplate item) => item.id == target.id);
+      } else if (result.updatedTemplate != null) {
+        final int currentIndex =
+            _templates.indexWhere((WorkoutTemplate item) => item.id == target.id);
+        if (currentIndex >= 0) {
+          _templates[currentIndex] = result.updatedTemplate!;
+        }
+      }
+    });
+  }
+
+  Future<void> _confirmDeleteTemplate(WorkoutTemplate template) async {
+    final bool confirmed = await showTemplateDeleteActionsSheet(
+      context,
+      templateTitle: template.title,
+    );
+
+    if (!mounted || !confirmed) {
+      return;
+    }
+
+    setState(() {
+      _templates.removeWhere((WorkoutTemplate item) => item.id == template.id);
     });
   }
 
@@ -153,10 +248,11 @@ class _ExercisePageState extends State<ExercisePage>
               return const SizedBox(height: 14);
             },
             itemBuilder: (BuildContext context, int index) {
+              final WorkoutTemplate template = _templates[index];
               return WorkoutTemplateCard(
-                template: _templates[index],
-                onTap: _noop,
-                onMorePressed: _noop,
+                template: template,
+                onTap: () => _openTemplateDetail(index),
+                onMorePressed: () => _confirmDeleteTemplate(template),
               );
             },
           ),
