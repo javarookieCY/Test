@@ -13,7 +13,11 @@ import 'dialogs/log_weight_dialog.dart';
 
 import '../../user/user_profile.dart';
 
-import 'meal_list.dart';
+import '../../database/meal_food_edit_db.dart';
+import '../../database/meal_photo_db.dart';
+import 'dialogs/edit_food_dialog.dart';
+import 'add_food/add_food_sheet.dart';
+import 'widgets/diet_dashboard.dart';
 
 class DietPage extends StatefulWidget {
   const DietPage({super.key});
@@ -32,6 +36,9 @@ class _DietPageState extends State<DietPage> {
 
   // 使用者個人資料；null 代表還沒做過問卷
   UserProfile? _profile;
+
+  // 選到那天每一餐附的照片；key 是餐別名稱(早餐…)，value 是照片路徑
+  Map<String, List<String>> _photosByMeal = <String, List<String>>{};
 
   final List<MealItem> _mealItems = <MealItem>[
     MealItem(title: '早餐'),
@@ -223,6 +230,81 @@ class _DietPageState extends State<DietPage> {
     );
   }
 
+  // ---------- 新畫面用的 ----------
+
+  /// 讀取指定日期的餐點照片，依餐別分組
+  Future<void> _loadPhotosForDate(DateTime date) async {
+    final List<MealPhoto> photos = await DatabaseService.instance.getMealPhotosByDate(_dateKey(date));
+    final Map<String, List<String>> grouped = <String, List<String>>{};
+    for (final MealPhoto photo in photos) {
+      grouped.putIfAbsent(photo.mealTitle, () => <String>[]).add(photo.path);
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _photosByMeal = grouped;
+    });
+  }
+
+  /// 按某一餐的「＋」：從底下滑出新增頁面；有新增 / 刪除東西就重新載入
+  Future<void> _onAddFood(MealItem meal) async {
+    final DateTime date = _weekDates[_selectedIndex];
+    final bool changed = await showAddFoodSheet(
+      context,
+      dateKey: _dateKey(date),
+      mealTitle: meal.title,
+    );
+    if (!changed || !mounted) {
+      return;
+    }
+    _loadMealsForDate(date);
+    _loadPhotosForDate(date);
+  }
+
+  /// 點了某餐的某樣食物：跳出對話框，可以改名稱、熱量或刪除；存進資料庫後重新載入
+  Future<void> _onEditFood(MealItem meal, MealFoodRecord record) async {
+    final EditFoodResult? result = await showEditFoodDialog(context, record);
+    if (result == null || !mounted) {
+      return; // 按了取消
+    }
+
+    final DateTime date = _weekDates[_selectedIndex];
+    final String dateKey = _dateKey(date);
+    String message;
+
+    if (result.delete) {
+      await DatabaseService.instance.deleteMealFood(dateKey, meal.title, record.name);
+      message = '已刪除「${record.name}」';
+    } else {
+      if (result.name == record.name && result.calories == record.calories) {
+        return; // 沒有改任何東西
+      }
+      final MealFoodEditResult editResult = await DatabaseService.instance.updateMealFoodNameAndCalories(
+        dateKey,
+        meal.title,
+        record.name,
+        result.name,
+        result.calories,
+      );
+      switch (editResult) {
+        case MealFoodEditResult.updated:
+          message = '已更新「${result.name}」';
+        case MealFoodEditResult.nameTaken:
+          message = '${meal.title}已經有「${result.name}」了，請換一個名稱';
+        case MealFoodEditResult.notFound:
+          message = '找不到這筆紀錄，可能已經被刪除';
+      }
+    }
+
+    await _loadMealsForDate(date);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   // ---------- 生命週期與畫面 ----------
 
   @override
@@ -242,67 +324,19 @@ class _DietPageState extends State<DietPage> {
     _selectedIndex = _today.weekday - 1;
 
     _loadMealsForDate(_weekDates[_selectedIndex]); // 載入今天的餐點紀錄
+    _loadPhotosForDate(_weekDates[_selectedIndex]); // 載入今天的餐點照片
     _loadProfile(); // 載入個人資料
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(),
-      body: Container(
-        alignment: Alignment.center,
-        color: const Color.fromARGB(255, 46, 46, 46),
-        child: Column(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 4,
-                      children: <Widget>[
-                        TextButton.icon(
-                          onPressed: () {
-                            _logWeight();
-                          },
-                          icon: const Icon(Icons.monitor_weight_outlined, color: Colors.white),
-                          label: const Text(
-                            '記錄體重',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () {
-                            _openFoodSearch();
-                          },
-                          icon: const Icon(Icons.search, color: Colors.white),
-                          label: const Text(
-                            '搜尋食品',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () {
-                            _openFoodLibrary();
-                          },
-                          icon: const Icon(Icons.list_alt, color: Colors.white),
-                          label: const Text(
-                            '管理餐點庫',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Expanded(child: MealList()),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    // 畫面都在 widgets/diet_dashboard.dart；這裡只負責把資料和按鈕要做的事交給它
+    return DietDashboard(
+      date: _weekDates[_selectedIndex],
+      meals: _mealItems,
+      photosByMeal: _photosByMeal,
+      onAddFood: _onAddFood,
+      onEditFood: _onEditFood,
     );
   }
 }
