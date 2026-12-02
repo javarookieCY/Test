@@ -15,4 +15,5 @@ abstract final class ExercisePalette {
   static const Color textPrimary = Colors.white;
   static const Color textSecondary = ElementColors.lightUi;
   static const Color iconMuted = Colors.grey;
+  static const Color warning = ElementColors.warning;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/exercise_option.dart';
 import '../theme/exercise_palette.dart';
+import 'exercise_thumbnail.dart';
 
 /// 單一運動動作項目列：支援選取反白、打勾提示與右側選單按鈕。
 class ExerciseOptionTile extends StatelessWidget {
@@ -28,7 +29,7 @@ class ExerciseOptionTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
           child: Row(
             children: <Widget>[
-              _buildThumbnail(),
+              ExerciseThumbnail(icon: option.icon),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -83,26 +84,6 @@ class ExerciseOptionTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildThumbnail() {
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: ExercisePalette.cardBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: ExercisePalette.cardBorder,
-          width: 1,
-        ),
-      ),
-      child: Icon(
-        option.icon,
-        color: ExercisePalette.textSecondary,
-        size: 28,
       ),
     );
   }
