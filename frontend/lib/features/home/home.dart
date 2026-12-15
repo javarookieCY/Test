@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/database/database_service.dart';
+import 'package:flutter_application_1/features/diet/add_food/add_food_sheet.dart';
 import 'package:flutter_application_1/shell/page_index.dart';
 import 'package:flutter_application_1/user/user_profile.dart';
 import 'package:flutter_application_1/utils/constants.dart';
@@ -12,9 +13,11 @@ import 'nutrition_chart.dart';
 import 'week_row.dart';
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.onGoToPage});
+  const Home({super.key, required this.onGoToPage, required this.initialDate, required this.onDateChanged});
 
   final ValueChanged<int> onGoToPage;
+  final DateTime initialDate; // 打開首頁時顯示哪一天(由 Shell 記住，換頁回來才不會跳回今天)
+  final ValueChanged<DateTime> onDateChanged; // 換日期時通知 Shell，讓飲食頁跟著換
 
   @override
   State<Home> createState() {
@@ -31,7 +34,7 @@ class _HomeState extends State<Home> {
   static const List<String> _mealTitles = <String>['早餐', '午餐', '晚餐', '宵夜', '其他餐點'];
   static const List<IconData> _mealIcons = <IconData>[Icons.free_breakfast, Icons.lunch_dining, Icons.dinner_dining, Icons.nightlight_round, Icons.fastfood];
 
-  DateTime _selectedDate = _dateOnly(DateTime.now());
+  late DateTime _selectedDate;
 
   int _targetCalorie = _defaultTargetCalorie;
   int _consumedCalorie = 0;
@@ -93,7 +96,7 @@ class _HomeState extends State<Home> {
 
   String get _activityTitle {
     if (_isToday) {
-      return '今日活動';
+      return '記錄飲食';
     }
     final int month = _selectedDate.month;
     final int day = _selectedDate.day;
@@ -105,6 +108,7 @@ class _HomeState extends State<Home> {
     setState(() {
       _selectedDate = newDate;
     });
+    widget.onDateChanged(newDate);
     _load(newDate);
   }
 
@@ -186,6 +190,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    _selectedDate = _dateOnly(widget.initialDate);
     _load(_selectedDate);
   }
 
@@ -195,6 +200,25 @@ class _HomeState extends State<Home> {
 
   void _goToExercise() {
     widget.onGoToPage(PageIndex.exercise);
+  }
+
+  /// 點了某一餐的卡片：直接從底下滑出新增頁面，記錄到目前選的日期；有新增 / 刪除東西就重新載入
+  Future<void> _recordMeal(String mealTitle) async {
+    final DateTime date = _selectedDate; // 今天
+    final String year = date.year.toString(); 
+    final String month = date.month.toString();
+    final String day = date.day.toString();
+    final String dateKey = '$year-$month-$day';
+
+    final bool changed = await showAddFoodSheet(
+      context,
+      dateKey: dateKey,
+      mealTitle: mealTitle,
+    );
+
+    if (!changed) return;
+    if (!mounted) return;
+    _load(_selectedDate);
   }
 
   Widget _buildHeader() {
@@ -270,7 +294,9 @@ class _HomeState extends State<Home> {
           icon: _mealIcons[i],
           calories: _mealCalories[i],
           itemCount: _mealItemCounts[i],
-          onTap: _goToDiet,
+          onTap: () {
+            _recordMeal(_mealTitles[i]);
+          },
         ),
       );
     }

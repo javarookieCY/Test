@@ -100,7 +100,6 @@ class MealSectionCard extends StatelessWidget {
           ),
           IconButton.filled(
             onPressed: onAdd,
-            tooltip: '新增到${meal.title}',
             style: IconButton.styleFrom(
               backgroundColor: DietPalette.accent,
               foregroundColor: Colors.white,

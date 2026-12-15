@@ -94,20 +94,32 @@ class DietDashboard extends StatelessWidget {
     );
   }
 
-  /// 標題列：左邊「飲食紀錄」，右邊顯示日期
+  /// 標題列：上面「飲食紀錄」，下面顯示日期(在早餐卡片上方)
   Widget _buildHeader() {
     final String dateText = '${date.month}月${date.day}日 週${_weekdayNames[date.weekday - 1]}';
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Expanded(
-          child: Text(
-            '飲食紀錄',
-            style: TextStyle(color: DietPalette.textPrimary, fontSize: 24, fontWeight: FontWeight.w700),
+        const Text(
+          '飲食紀錄',
+          style: TextStyle(
+            color: DietPalette.textPrimary,
+            fontSize: 24,
+            fontWeight: FontWeight.w700
           ),
         ),
-        Text(dateText, style: const TextStyle(color: DietPalette.textMuted, fontSize: 14)),
+        const SizedBox(height: 4),
+        Text(
+          dateText,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: DietPalette.textMuted,
+            fontSize: 14,
+            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          )
+        ),
       ],
     );
   }

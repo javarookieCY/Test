@@ -5,10 +5,10 @@ import 'food_database_tab.dart';
 import 'manual_entry_tab.dart';
 import 'photo_tab.dart';
 
-/// 從底下滑出「新增到某一餐」的頁面(佔螢幕 90%，上面兩角是圓的)。
-/// 裡面有三個分頁：手動輸入、食物資料庫、相簿照片。
-///
-/// 回傳 true 代表使用者有新增 / 刪除東西，呼叫的人要重新載入那天的資料。
+/// 從底下滑出「新增到某一餐」的頁面。
+/// [context] 用來打開底部頁面
+/// [dateKey] 存到哪一天
+/// [mealTitle] 存到哪一餐
 Future<bool> showAddFoodSheet(BuildContext context, {required String dateKey, required String mealTitle}) async {
   bool changed = false;
 

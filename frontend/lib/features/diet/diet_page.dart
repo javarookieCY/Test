@@ -20,7 +20,9 @@ import 'add_food/add_food_sheet.dart';
 import 'widgets/diet_dashboard.dart';
 
 class DietPage extends StatefulWidget {
-  const DietPage({super.key});
+  const DietPage({super.key, required this.date});
+
+  final DateTime date; // 要顯示哪一天(跟著首頁選的日期)
 
   @override
   State<DietPage> createState() {
@@ -29,18 +31,14 @@ class DietPage extends StatefulWidget {
 }
 
 class _DietPageState extends State<DietPage> {
-  // late：宣告時先不給值，保證在第一次使用前(initState 裡)一定會給
-  late final DateTime _today;
-  late final List<DateTime> _weekDates; // 這週的週一到週日
-  late int _selectedIndex; // 目前看的是這週的第幾天(0 = 週一)
-
-  // 使用者個人資料；null 代表還沒做過問卷
+  // 可以是null 因為有做過問卷 沒做過問卷兩種可能
   UserProfile? _profile;
 
-  // 選到那天每一餐附的照片；key 是餐別名稱(早餐…)，value 是照片路徑
-  Map<String, List<String>> _photosByMeal = <String, List<String>>{};
+  // 一餐可能有很多食物, 所以照片路徑才需要List
+  // Map<餐點名稱, 照片路徑>
+  Map<String, List<String>> _photosByMeal = {};
 
-  final List<MealItem> _mealItems = <MealItem>[
+  final List<MealItem> _mealItems = [
     MealItem(title: '早餐'),
     MealItem(title: '午餐'),
     MealItem(title: '晚餐'),
@@ -48,9 +46,9 @@ class _DietPageState extends State<DietPage> {
     MealItem(title: '其他餐點'),
   ];
 
-  // ---------- 小工具 ----------
+  
 
-  /// 日期 → 資料庫用的字串，例如 2026-11-17(不補零)
+  /// 把日期轉成資料庫用的字串
   String _dateKey(DateTime date) {
     final String year = date.year.toString();
     final String month = date.month.toString();
@@ -66,9 +64,9 @@ class _DietPageState extends State<DietPage> {
     return value;
   }
 
-  // ---------- 讀資料 ----------
+  
 
-  /// 載入個人資料(記錄體重時要用)。
+  
   /// 第一次開 App 的個人資料由問卷(Survey)負責填，這裡不再跳出 Onboarding。
   Future<void> _loadProfile() async {
     final UserProfile? profile = await DatabaseService.instance.getUserProfile();
@@ -249,7 +247,7 @@ class _DietPageState extends State<DietPage> {
 
   /// 按某一餐的「＋」：從底下滑出新增頁面；有新增 / 刪除東西就重新載入
   Future<void> _onAddFood(MealItem meal) async {
-    final DateTime date = _weekDates[_selectedIndex];
+    final DateTime date = widget.date;
     final bool changed = await showAddFoodSheet(
       context,
       dateKey: _dateKey(date),
@@ -269,7 +267,7 @@ class _DietPageState extends State<DietPage> {
       return; // 按了取消
     }
 
-    final DateTime date = _weekDates[_selectedIndex];
+    final DateTime date = widget.date;
     final String dateKey = _dateKey(date);
     String message;
 
@@ -311,28 +309,25 @@ class _DietPageState extends State<DietPage> {
   void initState() {
     super.initState();
 
-    final DateTime now = DateTime.now();
-    _today = DateTime(now.year, now.month, now.day);
-
-    // 這週的週一：今天往前推 (星期幾 - 1) 天；weekday 1 = 週一 … 7 = 週日
-    final DateTime monday = _today.subtract(Duration(days: _today.weekday - 1));
-    final List<DateTime> weekDates = <DateTime>[];
-    for (int i = 0; i < 7; i++) {
-      weekDates.add(monday.add(Duration(days: i)));
-    }
-    _weekDates = weekDates;
-    _selectedIndex = _today.weekday - 1;
-
-    _loadMealsForDate(_weekDates[_selectedIndex]); // 載入今天的餐點紀錄
-    _loadPhotosForDate(_weekDates[_selectedIndex]); // 載入今天的餐點照片
+    _loadMealsForDate(widget.date); // 載入這天的餐點紀錄
+    _loadPhotosForDate(widget.date); // 載入這天的餐點照片
     _loadProfile(); // 載入個人資料
+  }
+
+  /// Shell 傳進來的日期變了(首頁換了日期)：重新載入那天的資料
+  @override
+  void didUpdateWidget(DietPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date) {
+      _loadMealsForDate(widget.date);
+      _loadPhotosForDate(widget.date);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // 畫面都在 widgets/diet_dashboard.dart；這裡只負責把資料和按鈕要做的事交給它
     return DietDashboard(
-      date: _weekDates[_selectedIndex],
+      date: widget.date,
       meals: _mealItems,
       photosByMeal: _photosByMeal,
       onAddFood: _onAddFood,
