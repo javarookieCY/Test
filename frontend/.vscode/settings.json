@@ -1,4 +1,5 @@
 {
     "java.compile.nullAnalysis.mode": "automatic",
-    "cmake.sourceDirectory": "D:/Coding/topic/Test/frontend/windows"
+    "cmake.sourceDirectory": "C:/Users/0619m/Desktop/Github_Test/frontend/build/windows/x64/_deps/sqlite3-subbuild",
+    "antigravity.enableInlineDiff": true
 }
