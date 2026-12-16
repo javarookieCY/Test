@@ -45,8 +45,8 @@ class _SplashScreenState extends State<SplashScreen> {
         pageBuilder: (BuildContext routeContext, Animation<double> animation, Animation<double> secondaryAnimation) {
           return nextPage;
         },
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
+        transitionDuration: Duration(seconds: 1),
+        reverseTransitionDuration: Duration(seconds: 1),
       ),
     );
   }

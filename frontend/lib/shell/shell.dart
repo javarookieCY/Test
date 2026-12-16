@@ -20,6 +20,23 @@ class _ShellState extends State<Shell> {
   int _currentPageIndex = PageIndex.home;
   final PageController _pageController = PageController(initialPage: PageIndex.home);
 
+  // 首頁和飲食頁共用的日期：首頁換日期時更新，飲食頁跟著顯示同一天
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+  }
+
+  /// 首頁換日期時呼叫：記住新的日期，飲食頁會跟著換
+  void _onDateChanged(DateTime date) {
+    setState(() {
+      _selectedDate = date;
+    });
+  }
+
   void _switchPage(int pageIndex) {
     final int previousIndex = _currentPageIndex;
     setState(() {
@@ -48,9 +65,9 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final List<Widget> pages = <Widget>[
-      Home(onGoToPage: _switchPage),
+      Home(onGoToPage: _switchPage, initialDate: _selectedDate, onDateChanged: _onDateChanged),
       const ExercisePage(),
-      const DietPage(),
+      DietPage(date: _selectedDate),
       const StatsPage(),
       const BlankPage(),
     ];

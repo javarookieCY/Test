@@ -38,7 +38,7 @@ class MealSummaryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
+          children: [
             Icon(icon, color: iconColor, size: 28),
             const SizedBox(height: 20),
             Text(
