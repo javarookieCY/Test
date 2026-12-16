@@ -25,9 +25,11 @@ class TemplateDetailPage extends StatefulWidget {
   const TemplateDetailPage({
     super.key,
     required this.template,
+    this.onTemplateUpdated,
   });
 
   final WorkoutTemplate template;
+  final ValueChanged<WorkoutTemplate>? onTemplateUpdated;
 
   @override
   State<TemplateDetailPage> createState() => _TemplateDetailPageState();
@@ -64,6 +66,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
       _template = updated;
       _hasEdited = true;
     });
+    widget.onTemplateUpdated?.call(updated);
   }
 
   Future<void> _openMoreActions() async {
@@ -85,6 +88,8 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
     );
   }
 
+  /// 【計劃詳情頁 - 整體畫面骨架】
+  /// 點擊首頁樣板卡片後進入：頂部工具列 (`TemplateDetailHeader`) -> 大標題 -> 動作列表 -> 右下角「開始訓練」懸浮按鈕。
   @override
   Widget build(BuildContext context) {
     final List<WorkoutExerciseItem> exercises = _template.exercises;
@@ -97,6 +102,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
         }
       },
       child: Scaffold(
+        // 計劃詳情頁背景底色
         backgroundColor: ExercisePalette.background,
         body: SafeArea(
           child: Stack(
@@ -105,6 +111,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Padding(
+                    // 頂部工具列（返回、編輯、分享、更多）的外距：左 4、上 4、右 8
                     padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
                     child: TemplateDetailHeader(
                       onBackPressed: _closePage,
@@ -114,9 +121,11 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
                     ),
                   ),
                   Padding(
+                    // 計劃大標題的外距：左右 20、上 12、下 14
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
                     child: Text(
                       _template.title,
+                      // 計劃大標題的字體樣式：顏色、字體大小 28、字重 w700（粗體）
                       style: const TextStyle(
                         color: ExercisePalette.textPrimary,
                         fontSize: 28,
@@ -129,9 +138,11 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
                       physics: const BouncingScrollPhysics(
                         parent: AlwaysScrollableScrollPhysics(),
                       ),
+                      // 動作列表底部留白 104，避免被右下角懸浮按鈕遮住
                       padding: const EdgeInsets.only(bottom: 104),
                       itemCount: exercises.length,
                       separatorBuilder: (BuildContext context, int index) {
+                        // 每個動作列之間的垂直間距（預設 6）
                         return const SizedBox(height: 6);
                       },
                       itemBuilder: (BuildContext context, int index) {
@@ -144,6 +155,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
                   ),
                 ],
               ),
+              // 右下角「開始訓練」懸浮按鈕的位置：距離右邊 20、距離底部 22
               const Positioned(
                 right: 20,
                 bottom: 22,

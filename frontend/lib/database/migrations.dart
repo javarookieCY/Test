@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../features/exercise/models/workout_template.dart';
 import '../models/food_ref_item.dart';
 import '../utils/exercise_catalog.dart';
 
@@ -11,7 +12,7 @@ import '../utils/exercise_catalog.dart';
 //   全新安裝 → createDatabase：一次建出最新的所有表
 //   舊版本   → upgradeDatabase：從舊版本一層一層補到最新
 
-const int kDbVersion = 15;
+const int kDbVersion = 16;
 
 /// 全新安裝時執行
 Future<void> createDatabase(Database db, int version) async {
@@ -56,6 +57,7 @@ Future<void> createDatabase(Database db, int version) async {
   await _addNutrientColumns(db);
   await _addEquipmentColumn(db);
   await _addWorkoutWeekdaysColumn(db);
+  await _createAndSeedWorkoutTemplates(db);
 }
 
 /// 手機上已經有舊版本的資料庫時執行
@@ -125,6 +127,9 @@ Future<void> upgradeDatabase(Database db, int oldVersion, int newVersion) async 
     // 移除喝水功能：舊資料庫的 water_log 整張表刪掉
     await db.execute('DROP TABLE IF EXISTS water_log');
   }
+  if (oldVersion < 16) {
+    await _createAndSeedWorkoutTemplates(db);
+  }
 }
 
 const String _createFoodRefSql = '''
@@ -182,6 +187,61 @@ const String _createExerciseTasksSql = '''
     done INTEGER NOT NULL DEFAULT 0
   )
 ''';
+
+const String _createWorkoutTemplatesSql = '''
+  CREATE TABLE IF NOT EXISTS workout_templates (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )
+''';
+
+const String _createWorkoutTemplateExercisesSql = '''
+  CREATE TABLE IF NOT EXISTS workout_template_exercises (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    sets INTEGER NOT NULL,
+    category_label TEXT,
+    icon_key TEXT NOT NULL DEFAULT 'fitness_center',
+    uses_weight INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (template_id) REFERENCES workout_templates(id) ON DELETE CASCADE
+  )
+''';
+
+/// 版本 16：建立訓練樣板與樣板動作表；僅在資料表為空時寫入預設樣板（避免使用者全部刪除後重開又還原）。
+Future<void> _createAndSeedWorkoutTemplates(Database db) async {
+  await db.execute(_createWorkoutTemplatesSql);
+  await db.execute(_createWorkoutTemplateExercisesSql);
+
+  final List<Map<String, Object?>> countRows =
+      await db.rawQuery('SELECT COUNT(*) AS c FROM workout_templates');
+  final int count = (countRows.first['c'] as int?) ?? 0;
+  if (count > 0) {
+    return;
+  }
+
+  await db.transaction((Transaction txn) async {
+    final Batch batch = txn.batch();
+    for (int i = 0; i < kDefaultWorkoutTemplates.length; i++) {
+      final WorkoutTemplate template = kDefaultWorkoutTemplates[i];
+      final int sortOrder = kDefaultWorkoutTemplates.length - i;
+      batch.insert('workout_templates', template.toDbMap(sortOrder: sortOrder));
+      for (int pos = 0; pos < template.exercises.length; pos++) {
+        batch.insert(
+          'workout_template_exercises',
+          template.exercises[pos].toDbMap(
+            templateId: template.id,
+            position: pos,
+          ),
+        );
+      }
+    }
+    await batch.commit(noResult: true);
+  });
+}
 
 /// sets（重訓組數）/ minutes（有氧分鐘數）是版本 10 才加的欄位，
 /// 用 ALTER TABLE 補上，新舊資料庫都能吃到同一份邏輯。

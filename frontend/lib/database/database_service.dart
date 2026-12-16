@@ -11,6 +11,7 @@ import 'migrations.dart';
 export 'exercise_db.dart';
 export 'food_db.dart';
 export 'profile_db.dart';
+export 'workout_template_db.dart';
 
 /// 資料庫的入口：整個 App 只有一個(DatabaseService.instance)，負責打開資料庫。
 /// 建表與升級在 migrations.dart；各張表的讀寫在 *_db.dart。

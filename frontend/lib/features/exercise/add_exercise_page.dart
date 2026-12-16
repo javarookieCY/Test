@@ -136,6 +136,8 @@ class _AddExercisePageState extends State<AddExercisePage> {
     );
   }
 
+  /// 【新增動作頁 - 整體畫面骨架】
+  /// 點擊首頁「+ 新增計劃」進入：頂部工具列 (`AddExerciseHeader`) -> 搜尋列 (`ExerciseSearchBar`) -> 部位篩選列 (`ExerciseFilterBar`) -> 動作清單 (`ExerciseOptionTile`) -> 底部置中懸浮「新增 (N)」按鈕 (`AddSelectionFab`)。
   @override
   Widget build(BuildContext context) {
     final List<ExerciseOption> source = widget.options ?? _defaultOptions;
@@ -144,6 +146,7 @@ class _AddExercisePageState extends State<AddExercisePage> {
         .toList(growable: false);
 
     return Scaffold(
+      // 新增動作頁背景底色
       backgroundColor: ExercisePalette.background,
       body: SafeArea(
         child: Stack(
@@ -152,6 +155,7 @@ class _AddExercisePageState extends State<AddExercisePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Padding(
+                  // 頂部工具列（關閉 X、標題「新增動作」、+）外距：左 4、上 4、右 4
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                   child: AddExerciseHeader(
                     onClosePressed: () => Navigator.of(context).pop(),
@@ -159,12 +163,14 @@ class _AddExercisePageState extends State<AddExercisePage> {
                   ),
                 ),
                 const Padding(
+                  // 搜尋列外距：左 16、上 8、右 12
                   padding: EdgeInsets.fromLTRB(16, 8, 12, 0),
                   child: ExerciseSearchBar(
                     onResetPressed: _noop,
                   ),
                 ),
                 Padding(
+                  // 部位篩選列（全部／胸／背／肩／腿／腹／器材）外距：左 16、上 12、右 16、下 8
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: ExerciseFilterBar(
                     selectedGroup: _selectedGroup,
@@ -177,6 +183,7 @@ class _AddExercisePageState extends State<AddExercisePage> {
                     physics: const BouncingScrollPhysics(
                       parent: AlwaysScrollableScrollPhysics(),
                     ),
+                    // 清單底部預留 96，避免最後一筆動作被底部置中懸浮按鈕遮住
                     padding: const EdgeInsets.only(bottom: 96),
                     itemCount: visibleOptions.length,
                     itemBuilder: (BuildContext context, int index) {
@@ -193,6 +200,7 @@ class _AddExercisePageState extends State<AddExercisePage> {
               ],
             ),
             if (_selectedOptions.isNotEmpty)
+              // 底部置中「新增 (N)」懸浮按鈕的位置：距離底部 20，左右置中
               Positioned(
                 left: 0,
                 right: 0,

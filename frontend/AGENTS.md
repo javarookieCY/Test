@@ -31,3 +31,8 @@ Every data-driven screen or widget MUST explicitly handle and render:
 1. **Empty State:** A clean, minimal layout with a single-sentence explanation and one primary action button (no oversized decorative illustrations).
 2. **Text Overflow:** Always specify `maxLines` and `overflow: TextOverflow.ellipsis` on dynamic `Text` widgets inside `Row` or `Flex` layouts to prevent `RenderFlex overflow` errors.
 3. **Loading State:** Use subtle static neutral placeholders rather than flashy rainbow shimmer effects.
+
+## 6. Widget Parameter Documentation (元件位置與參數註解規範)
+When adding or refactoring any UI widget, button, or screen component, ALWAYS include clear Traditional Chinese (`繁體中文`) comments on the class/function and its styling parameters:
+- **Screen Location (`畫面的哪個部分`):** Mark on each widget class or builder method which part of the screen/flow it renders (e.g., `/// 【運動首頁 - 頂部標題列】`).
+- **Basic Parameter Explanations (`各項基本參數怎麼改`):** Annotate key visual and layout parameters inline so future maintainers can adjust them directly—including dimensions (`width`, `height`), spacing (`padding`, `margin`, `SizedBox`), border radius (`borderRadius`), border width/color (`BorderSide`), elevation (`elevation`), icon size/color (`size`, `color`), and typography (`fontSize`, `fontWeight`, `color`, `height`).

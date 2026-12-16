@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../database/database_service.dart';
 import 'add_exercise_page.dart';
 import 'models/exercise_option.dart';
 import 'models/workout_template.dart';
@@ -27,89 +28,10 @@ class ExercisePage extends StatefulWidget {
 
 class _ExercisePageState extends State<ExercisePage>
     with AutomaticKeepAliveClientMixin {
-  static final List<WorkoutTemplate> _defaultTemplates = <WorkoutTemplate>[
-    WorkoutTemplate(
-      id: 'chest_shoulder',
-      title: '胸, 肩',
-      isNew: true,
-      exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(
-          name: '平臥划舉 (啞鈴)',
-          sets: 1,
-          categoryLabel: '胸',
-          icon: Icons.fitness_center,
-        ),
-        WorkoutExerciseItem(
-          name: '阿諾肩推 (啞鈴)',
-          sets: 1,
-          categoryLabel: '肩',
-          icon: Icons.sports_gymnastics,
-        ),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 'back_biceps',
-      title: '背與二頭',
-      exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(
-          name: '滑輪下拉',
-          sets: 3,
-          categoryLabel: '背',
-          icon: Icons.accessibility_new,
-        ),
-        WorkoutExerciseItem(
-          name: '俯身划船 (槓鈴)',
-          sets: 3,
-          categoryLabel: '背',
-          icon: Icons.accessibility_new,
-        ),
-        WorkoutExerciseItem(
-          name: '二頭彎舉 (啞鈴)',
-          sets: 3,
-          categoryLabel: '手臂',
-          icon: Icons.fitness_center,
-        ),
-        WorkoutExerciseItem(
-          name: '牧師椅彎舉 (啞鈴)',
-          sets: 3,
-          categoryLabel: '手臂',
-          icon: Icons.fitness_center,
-        ),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 'chest_triceps',
-      title: '胸與三頭',
-      exercises: const <WorkoutExerciseItem>[
-        WorkoutExerciseItem(
-          name: '臥推 (槓鈴)',
-          sets: 3,
-          categoryLabel: '胸',
-          icon: Icons.fitness_center,
-        ),
-        WorkoutExerciseItem(
-          name: '上斜臥推 (槓鈴)',
-          sets: 3,
-          categoryLabel: '胸',
-          icon: Icons.fitness_center,
-        ),
-        WorkoutExerciseItem(
-          name: '頭顱粉碎者 (啞鈴)',
-          sets: 3,
-          categoryLabel: '手臂',
-          icon: Icons.fitness_center,
-        ),
-        WorkoutExerciseItem(
-          name: '三頭肌下壓 (滑輪)',
-          sets: 3,
-          categoryLabel: '手臂',
-          icon: Icons.fitness_center,
-        ),
-      ],
-    ),
-  ];
+  List<WorkoutTemplate> _templates = <WorkoutTemplate>[];
+  bool _isLoading = false;
 
-  late final List<WorkoutTemplate> _templates;
+  bool get _useDatabase => widget.templates == null;
 
   @override
   bool get wantKeepAlive => true;
@@ -117,7 +39,34 @@ class _ExercisePageState extends State<ExercisePage>
   @override
   void initState() {
     super.initState();
-    _templates = List<WorkoutTemplate>.of(widget.templates ?? _defaultTemplates);
+    if (!_useDatabase) {
+      _templates = List<WorkoutTemplate>.of(widget.templates!);
+    } else {
+      _isLoading = true;
+      _loadTemplates();
+    }
+  }
+
+  Future<void> _loadTemplates() async {
+    try {
+      final List<WorkoutTemplate> loaded =
+          await DatabaseService.instance.getWorkoutTemplates();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _templates = loaded;
+        _isLoading = false;
+      });
+    } catch (e) {
+      debugPrint('載入訓練樣板失敗: $e');
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+      });
+    }
   }
 
   // 第一階段僅先呈現畫面按鈕，後續步驟再接入實際事件處理。
@@ -140,8 +89,32 @@ class _ExercisePageState extends State<ExercisePage>
       options: selectedOptions,
     );
 
+    if (_useDatabase) {
+      await DatabaseService.instance.insertWorkoutTemplate(newTemplate);
+      if (!mounted) {
+        return;
+      }
+    }
+
     setState(() {
       _templates.insert(0, newTemplate);
+    });
+  }
+
+  Future<void> _handleTemplateUpdated(WorkoutTemplate updated) async {
+    if (_useDatabase) {
+      await DatabaseService.instance.updateWorkoutTemplate(updated);
+      if (!mounted) {
+        return;
+      }
+    }
+
+    setState(() {
+      final int currentIndex =
+          _templates.indexWhere((WorkoutTemplate item) => item.id == updated.id);
+      if (currentIndex >= 0) {
+        _templates[currentIndex] = updated;
+      }
     });
   }
 
@@ -152,6 +125,7 @@ class _ExercisePageState extends State<ExercisePage>
       MaterialPageRoute<TemplateDetailResult>(
         builder: (BuildContext context) => TemplateDetailPage(
           template: target,
+          onTemplateUpdated: _handleTemplateUpdated,
         ),
       ),
     );
@@ -160,17 +134,19 @@ class _ExercisePageState extends State<ExercisePage>
       return;
     }
 
-    setState(() {
-      if (result.isDeleted) {
-        _templates.removeWhere((WorkoutTemplate item) => item.id == target.id);
-      } else if (result.updatedTemplate != null) {
-        final int currentIndex =
-            _templates.indexWhere((WorkoutTemplate item) => item.id == target.id);
-        if (currentIndex >= 0) {
-          _templates[currentIndex] = result.updatedTemplate!;
+    if (result.isDeleted) {
+      if (_useDatabase) {
+        await DatabaseService.instance.deleteWorkoutTemplate(target.id);
+        if (!mounted) {
+          return;
         }
       }
-    });
+      setState(() {
+        _templates.removeWhere((WorkoutTemplate item) => item.id == target.id);
+      });
+    } else if (result.updatedTemplate != null) {
+      await _handleTemplateUpdated(result.updatedTemplate!);
+    }
   }
 
   Future<void> _confirmDeleteTemplate(WorkoutTemplate template) async {
@@ -183,16 +159,26 @@ class _ExercisePageState extends State<ExercisePage>
       return;
     }
 
+    if (_useDatabase) {
+      await DatabaseService.instance.deleteWorkoutTemplate(template.id);
+      if (!mounted) {
+        return;
+      }
+    }
+
     setState(() {
       _templates.removeWhere((WorkoutTemplate item) => item.id == template.id);
     });
   }
 
+  /// 【運動首頁 - 整體畫面骨架】
+  /// 上方是「運動」標題列 (`ExerciseHeader`)，中間是可捲動列表，右下角懸浮「開始訓練」按鈕 (`StartWorkoutFab`)。
   @override
   Widget build(BuildContext context) {
     super.build(context);
 
     return Scaffold(
+      // 整個運動首頁的背景底色（修改請至 ExercisePalette.background）
       backgroundColor: ExercisePalette.background,
       body: SafeArea(
         bottom: false,
@@ -202,17 +188,20 @@ class _ExercisePageState extends State<ExercisePage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 const Padding(
+                  // 頂部標題列的外距：左 16、上 8、右 8、下 0（調整標題列與螢幕邊緣距離改這裡）
                   padding: EdgeInsets.fromLTRB(16, 8, 8, 0),
                   child: ExerciseHeader(
                     onExplorePressed: _noop,
                   ),
                 ),
+                // 頂部標題列與下方「+ 新增計劃」按鈕之間的垂直間距（預設 8）
                 const SizedBox(height: 8),
                 Expanded(
                   child: _buildScrollableBody(),
                 ),
               ],
             ),
+            // 右下角「開始訓練」懸浮按鈕的位置：距離右邊 20、距離底部 22
             const Positioned(
               right: 20,
               bottom: 22,
@@ -226,6 +215,8 @@ class _ExercisePageState extends State<ExercisePage>
     );
   }
 
+  /// 【運動首頁 - 中間可捲動內容區】
+  /// 包含最上方的「+ 新增計劃」按鈕，以及下方的「訓練樣板卡片」列表。
   Widget _buildScrollableBody() {
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
@@ -233,6 +224,7 @@ class _ExercisePageState extends State<ExercisePage>
       ),
       slivers: <Widget>[
         SliverPadding(
+          // 「+ 新增計劃」按鈕的外距：左右各 16、下方 12
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           sliver: SliverToBoxAdapter(
             child: CreateTemplateButton(
@@ -241,23 +233,83 @@ class _ExercisePageState extends State<ExercisePage>
           ),
         ),
         SliverPadding(
+          // 樣板卡片列表的外距：左右各 16、底部預留 104（避免最後一張卡片被右下角懸浮按鈕擋住）
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
-          sliver: SliverList.separated(
-            itemCount: _templates.length,
-            separatorBuilder: (BuildContext context, int index) {
-              return const SizedBox(height: 14);
-            },
-            itemBuilder: (BuildContext context, int index) {
-              final WorkoutTemplate template = _templates[index];
-              return WorkoutTemplateCard(
-                template: template,
-                onTap: () => _openTemplateDetail(index),
-                onMorePressed: () => _confirmDeleteTemplate(template),
-              );
-            },
-          ),
+          sliver: _buildTemplateListSliver(),
         ),
       ],
+    );
+  }
+
+  /// 【運動首頁 - 樣板清單狀態切換區】
+  /// 依序處理：1. 載入中靜態佔位骨架 -> 2. 空清單提示 -> 3. 樣板卡片列表。
+  Widget _buildTemplateListSliver() {
+    if (_isLoading) {
+      return SliverList.separated(
+        itemCount: 2,
+        separatorBuilder: (BuildContext context, int index) {
+          // 佔位卡片之間的垂直間距（預設 14）
+          return const SizedBox(height: 14);
+        },
+        itemBuilder: (BuildContext context, int index) {
+          return Container(
+            // 靜態佔位卡片高度（預設 112）與左右邊距
+            height: 112,
+            decoration: BoxDecoration(
+              // 佔位底色與邊框，維持 1px 扁平化邊界
+              color: ExercisePalette.cardBackground,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: ExercisePalette.cardBorder,
+                width: 1,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    if (_templates.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Container(
+          // 空狀態區塊內距：左右 20、上下 28（調整留白改這裡）
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+          decoration: BoxDecoration(
+            color: ExercisePalette.cardBackground,
+            // 圓角上限 8.0，搭配 1px 邊框
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: ExercisePalette.cardBorder,
+              width: 1,
+            ),
+          ),
+          child: const Text(
+            '尚未建立訓練計劃，點擊上方「新增計劃」開始建立。',
+            // 空狀態提示文字：次要文字色、字體大小 15、行高 1.5
+            style: TextStyle(
+              color: ExercisePalette.textSecondary,
+              fontSize: 15,
+              height: 1.5,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SliverList.separated(
+      itemCount: _templates.length,
+      separatorBuilder: (BuildContext context, int index) {
+        // 每張樣板卡片之間的垂直間距（預設 14）
+        return const SizedBox(height: 14);
+      },
+      itemBuilder: (BuildContext context, int index) {
+        final WorkoutTemplate template = _templates[index];
+        return WorkoutTemplateCard(
+          template: template,
+          onTap: () => _openTemplateDetail(index),
+          onMorePressed: () => _confirmDeleteTemplate(template),
+        );
+      },
     );
   }
 }

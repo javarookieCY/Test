@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_application_1/database/database_service.dart';
 import 'package:flutter_application_1/features/exercise/add_exercise_page.dart';
 import 'package:flutter_application_1/features/exercise/edit_template_page.dart';
 import 'package:flutter_application_1/features/exercise/exercise_page.dart';
@@ -10,6 +13,8 @@ import 'package:flutter_application_1/features/exercise/widgets/add_selection_fa
 import 'package:flutter_application_1/features/exercise/widgets/exercise_option_tile.dart';
 import 'package:flutter_application_1/utils/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   test('WorkoutTemplate encapsulates exercises as an unmodifiable list', () {
@@ -82,8 +87,8 @@ void main() {
 
   testWidgets('ExercisePage uses app gray palette and renders all controls', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ExercisePage(),
+      MaterialApp(
+        home: ExercisePage(templates: kDefaultWorkoutTemplates),
       ),
     );
 
@@ -107,8 +112,8 @@ void main() {
 
   testWidgets('ExercisePage middle section scrolls vertically while header and FAB stay fixed', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ExercisePage(),
+      MaterialApp(
+        home: ExercisePage(templates: kDefaultWorkoutTemplates),
       ),
     );
 
@@ -130,8 +135,8 @@ void main() {
 
   testWidgets('Selecting exercises highlights rows, shows FAB, and creates a new plan on ExercisePage', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ExercisePage(),
+      MaterialApp(
+        home: ExercisePage(templates: kDefaultWorkoutTemplates),
       ),
     );
 
@@ -182,8 +187,8 @@ void main() {
 
   testWidgets('TemplateDetailPage supports EditTemplatePage and delete confirmation flow', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ExercisePage(),
+      MaterialApp(
+        home: ExercisePage(templates: kDefaultWorkoutTemplates),
       ),
     );
 
@@ -234,8 +239,8 @@ void main() {
 
   testWidgets('WorkoutTemplateCard more button opens delete action and confirmation dialog', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ExercisePage(),
+      MaterialApp(
+        home: ExercisePage(templates: kDefaultWorkoutTemplates),
       ),
     );
 
@@ -250,5 +255,69 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('胸, 肩'), findsOneWidget);
+  });
+
+  testWidgets('ExercisePage persists newly created training plan in SQLite across restart', (WidgetTester tester) async {
+    final Directory tempDir = await Directory.systemTemp.createTemp('exercise_page_sqlite');
+    final String dbPath = p.join(tempDir.path, 'exercise_test.db');
+    final DatabaseService db = DatabaseService.instance;
+
+    await tester.runAsync(() async {
+      await db.openForTest(dbPath);
+    });
+
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await db.openForTest(inMemoryDatabasePath);
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ExercisePage(),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('胸, 肩'), findsOneWidget);
+
+    await tester.tap(find.text('新增計劃'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('槓鈴深蹲'));
+    await tester.pump();
+    await tester.tap(find.byType(AddSelectionFab));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('腿'), findsOneWidget);
+    expect(find.text('槓鈴深蹲 x3'), findsOneWidget);
+
+    // 模擬重啟 App：重新開啟同一份 SQLite 檔案並建立全新的 ExercisePage
+    await tester.runAsync(() async {
+      await db.openForTest(inMemoryDatabasePath);
+      await db.openForTest(dbPath);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExercisePage(key: UniqueKey()),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('腿'), findsOneWidget);
+    expect(find.text('槓鈴深蹲 x3'), findsOneWidget);
   });
 }

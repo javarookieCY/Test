@@ -2,7 +2,9 @@
 // 不會碰到 App 自己的 meals.db。
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_application_1/database/database_service.dart';
+import 'package:flutter_application_1/features/exercise/models/workout_template.dart';
 import 'package:flutter_application_1/models/exercise_task.dart';
 import 'package:flutter_application_1/features/diet/food/nutrients.dart';
 import 'package:flutter_application_1/user/user_profile.dart';
@@ -187,7 +189,110 @@ void main() {
     expect(profile.workoutDays, 4);
     expect(profile.workoutWeekdays, {1, 2, 4, 5}); // 舊資料只有天數，用預設運動日
     expect(profile.equipment, {Equipment.bodyweight, Equipment.dumbbell});
+
+    final templates = await db.getWorkoutTemplates();
+    expect(templates.map((t) => t.title), ['胸, 肩', '背與二頭', '胸與三頭']);
+
     await db.openForTest(inMemoryDatabasePath); // 關掉暫存檔，才刪得掉資料夾
+  });
+
+  group('workout_templates', () {
+    test('全新資料庫會寫入 3 份預設訓練樣板', () async {
+      final templates = await db.getWorkoutTemplates();
+      expect(templates.length, 3);
+      expect(templates.map((t) => t.title), ['胸, 肩', '背與二頭', '胸與三頭']);
+      expect(templates[0].isNew, isTrue);
+      expect(templates[0].exercises.length, 2);
+      expect(templates[0].exercises[1].icon, Icons.sports_gymnastics);
+      expect(templates[1].exercises.length, 4);
+      expect(templates[1].exercises[0].icon, Icons.accessibility_new);
+      expect(templates[2].exercises.length, 4);
+    });
+
+    test('新增、修改與刪除訓練樣板在重新開啟資料庫後仍維持一致', () async {
+      final dir = await Directory.systemTemp.createTemp('workout_template_persist');
+      addTearDown(() async {
+        await db.openForTest(inMemoryDatabasePath);
+        if (await dir.exists()) {
+          await dir.delete(recursive: true);
+        }
+      });
+      final path = p.join(dir.path, 'app.db');
+
+      await db.openForTest(path);
+      final custom = WorkoutTemplate(
+        id: 'custom_leg',
+        title: '腿部日',
+        isNew: true,
+        exercises: const <WorkoutExerciseItem>[
+          WorkoutExerciseItem(
+            name: '槓鈴深蹲',
+            sets: 4,
+            categoryLabel: '腿',
+            icon: Icons.directions_run,
+          ),
+          WorkoutExerciseItem(
+            name: '捲腹',
+            sets: 3,
+            categoryLabel: '腹',
+            icon: Icons.self_improvement,
+            usesWeight: false,
+          ),
+        ],
+      );
+      await db.insertWorkoutTemplate(custom);
+
+      // 模擬 App 重啟：關閉並重新開啟同一個 SQLite 檔案
+      await db.openForTest(inMemoryDatabasePath);
+      await db.openForTest(path);
+
+      var templates = await db.getWorkoutTemplates();
+      expect(templates.length, 4);
+      expect(templates.first.id, 'custom_leg');
+      expect(templates.first.title, '腿部日');
+      expect(templates.first.exercises.length, 2);
+      expect(templates.first.exercises[0].sets, 4);
+      expect(templates.first.exercises[0].icon, Icons.directions_run);
+      expect(templates.first.exercises[1].icon, Icons.self_improvement);
+      expect(templates.first.exercises[1].usesWeight, isFalse);
+
+      // 修改標題與動作組數，應保留原本在最上方的位置
+      final updated = custom.copyWith(
+        title: '下肢與核心',
+        exercises: <WorkoutExerciseItem>[
+          custom.exercises[0].copyWith(sets: 5),
+        ],
+      );
+      await db.updateWorkoutTemplate(updated);
+
+      await db.openForTest(inMemoryDatabasePath);
+      await db.openForTest(path);
+
+      templates = await db.getWorkoutTemplates();
+      expect(templates.first.id, 'custom_leg');
+      expect(templates.first.title, '下肢與核心');
+      expect(templates.first.exercises.single.sets, 5);
+
+      // 刪除後子表資料應一併清空
+      final deletedCount = await db.deleteWorkoutTemplate('custom_leg');
+      expect(deletedCount, 1);
+
+      final rawDb = await db.getDatabase;
+      final remainingChildren = await rawDb.query(
+        'workout_template_exercises',
+        where: 'template_id = ?',
+        whereArgs: ['custom_leg'],
+      );
+      expect(remainingChildren, isEmpty);
+
+      // 即使刪光所有樣板，重開資料庫也不應把預設樣板塞回來
+      for (final t in await db.getWorkoutTemplates()) {
+        await db.deleteWorkoutTemplate(t.id);
+      }
+      await db.openForTest(inMemoryDatabasePath);
+      await db.openForTest(path);
+      expect(await db.getWorkoutTemplates(), isEmpty);
+    });
   });
 }
 
