@@ -1,16 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../database/database_service.dart';
 import '../../../models/food_ref_item.dart';
 import '../food/nutrients.dart';
+import '../recognition/dish_classifier.dart';
+import '../recognition/dish_guess_bar.dart';
 import '../theme/diet_palette.dart';
 import 'sheet_style.dart';
 
 /// 分頁二：從既有的食品營養資料庫(food_ref，每 100 克的數值)搜尋，
 /// 點一筆、輸入吃了幾克，就換算熱量和營養素存進 meal_foods。
+/// 也可以用照片找：辨識照片裡是哪道菜，把菜名當成搜尋建議。
 class FoodDatabaseTab extends StatefulWidget {
   const FoodDatabaseTab({super.key, required this.dateKey, required this.mealTitle, required this.onSaved});
 
@@ -32,6 +37,11 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
   String _query = '';
   List<FoodRefItem> _results = <FoodRefItem>[];
   bool _loading = false;
+
+  // 用照片找
+  final ImagePicker _picker = ImagePicker();
+  bool _recognizing = false;
+  List<DishGuess>? _guesses; // null = 沒有辨識結果；空的 = 辨識了但看不出是哪道菜
 
   static const List<String> _commonFoods = <String>['白飯', '雞蛋', '雞胸', '地瓜', '豆漿', '牛奶', '香蕉', '燕麥'];
 
@@ -86,6 +96,51 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
       _results = items;
       _loading = false;
     });
+  }
+
+  /// 用照片找：從相簿選一張 → 辨識是哪道菜 → 在搜尋框下面列出可能的菜名。
+  /// 最像的那道有中文、而且夠確定，就直接幫忙搜尋。
+  Future<void> _findByPhoto() async {
+    setState(() {
+      _recognizing = true;
+    });
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024, // 模型只看 192×192，不用原圖
+      );
+      if (picked == null) {
+        return; // 使用者沒選就關掉相簿
+      }
+      final Uint8List bytes = await picked.readAsBytes();
+      final DishClassifier classifier = await DishClassifier.shared();
+      final List<DishGuess> guesses = await classifier.classify(bytes);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _guesses = guesses;
+      });
+      final bool confident = guesses.isNotEmpty && guesses.first.confidence >= DishGuessBar.confidentEnough;
+      if (confident && guesses.first.searchable) {
+        _setQuery(guesses.first.name);
+      }
+    } on FormatException {
+      if (mounted) {
+        showSheetMessage(context, '讀不出這張圖片，請換一張');
+      }
+    } catch (e) {
+      debugPrint('照片辨識失敗: $e');
+      if (mounted) {
+        showSheetMessage(context, '照片辨識失敗，請直接搜尋');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _recognizing = false;
+        });
+      }
+    }
   }
 
   /// 點了一筆：問吃了幾克，再存進這一餐
@@ -215,38 +270,69 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
   Widget build(BuildContext context) {
     super.build(context);
 
-    Widget? clearButton;
+    final List<Widget> actions = <Widget>[];
     if (_query.isNotEmpty) {
-      clearButton = IconButton(
-        tooltip: '清除',
-        icon: const Icon(Icons.clear),
-        onPressed: () {
-          _controller.clear();
-          _onChanged('');
-        },
+      actions.add(
+        IconButton(
+          tooltip: '清除',
+          icon: const Icon(Icons.clear),
+          onPressed: () {
+            _controller.clear();
+            _onChanged('');
+          },
+        ),
       );
     }
+    if (!kIsWeb) {
+      // 網頁版沒有接上模型，不顯示
+      Widget photoIcon = const Icon(Icons.image_search, size: 20);
+      VoidCallback? onPhotoPressed = _findByPhoto;
+      if (_recognizing) {
+        photoIcon = const SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, color: DietPalette.textMuted),
+        );
+        onPhotoPressed = null;
+      }
+      actions.add(IconButton(tooltip: '用照片找', icon: photoIcon, onPressed: onPhotoPressed));
+    }
 
-    return Column(
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: TextField(
-            controller: _controller,
-            style: const TextStyle(color: DietPalette.textPrimary, fontSize: 16),
-            textInputAction: TextInputAction.search,
-            decoration: sheetInputDecoration(
-              label: '搜尋食物',
-              hint: '例如：雞、地瓜、豆漿',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: clearButton,
-            ),
-            onChanged: _onChanged,
+    final List<Widget> children = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        child: TextField(
+          controller: _controller,
+          style: const TextStyle(color: DietPalette.textPrimary, fontSize: 16),
+          textInputAction: TextInputAction.search,
+          decoration: sheetInputDecoration(
+            label: '搜尋食物',
+            hint: '例如：雞、地瓜、豆漿',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: actions.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: actions),
           ),
+          onChanged: _onChanged,
         ),
-        Expanded(child: _buildBody()),
-      ],
-    );
+      ),
+    ];
+    final List<DishGuess>? guesses = _guesses;
+    if (guesses != null) {
+      children.add(
+        DishGuessBar(
+          guesses: guesses,
+          query: _query,
+          onPick: _setQuery,
+          onClose: () {
+            setState(() {
+              _guesses = null;
+            });
+          },
+        ),
+      );
+    }
+    children.add(Expanded(child: _buildBody()));
+
+    return Column(children: children);
   }
 
   Widget _buildBody() {

@@ -53,6 +53,10 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# flutter_litert: 只用到 Interpreter(照片辨識)，不下載、不打包 CompiledModel 的執行環境
+# (Windows 省 46 MB 下載、53 MB App 大小)。
+set(FLUTTER_LITERT_BUNDLE_DESKTOP_RUNTIME OFF)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

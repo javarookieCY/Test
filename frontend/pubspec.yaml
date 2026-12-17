@@ -21,6 +21,8 @@ dependencies:
     sdk: flutter
   image_picker: ^1.2.4
   path_provider: ^2.1.6
+  flutter_litert: ^4.4.0
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:
@@ -32,3 +34,4 @@ flutter:
   assets:
     - assets/images/survey_screen/
     - assets/data/
+    - assets/models/

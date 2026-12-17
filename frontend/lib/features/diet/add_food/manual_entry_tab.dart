@@ -6,8 +6,8 @@ import '../food/nutrients.dart';
 import '../theme/diet_palette.dart';
 import 'sheet_style.dart';
 
-/// 分頁一：手動輸入。填名稱、每份熱量、份數，存進 meal_foods。
-/// (目前先不開放輸入營養素，存成 0；之後要加可以在這裡加欄位)
+/// 分頁一：手動輸入。
+/// 填名稱、每份熱量、份數(必填)，蛋白質 / 碳水 / 脂肪(選填)，存進 meal_foods。
 class ManualEntryTab extends StatefulWidget {
   const ManualEntryTab({super.key, required this.dateKey, required this.mealTitle, required this.onSaved});
 
@@ -23,9 +23,16 @@ class ManualEntryTab extends StatefulWidget {
 
 class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAliveClientMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  // 必填欄位
   final TextEditingController _name = TextEditingController();
   final TextEditingController _calories = TextEditingController();
   final TextEditingController _portion = TextEditingController(text: '1');
+
+  // 選填欄位：每份的營養素(克)，沒填就當 0
+  final TextEditingController _protein = TextEditingController();
+  final TextEditingController _carbs = TextEditingController();
+  final TextEditingController _fat = TextEditingController();
 
   bool _saving = false;
 
@@ -38,11 +45,15 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
   ];
 
+  // 有幾個 controller 就要 dispose 幾個
   @override
   void dispose() {
     _name.dispose();
     _calories.dispose();
     _portion.dispose();
+    _protein.dispose();
+    _carbs.dispose();
+    _fat.dispose();
     super.dispose();
   }
 
@@ -58,6 +69,28 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
     return null;
   }
 
+  /// 選填的數字欄位：空白可以(當 0)，0 也可以(例如雞胸肉的碳水是 0)；
+  /// 有填就一定要是數字，擋掉「1.2.3」這種打錯的
+  String? _optionalNumber(String? value) {
+    final String text = (value ?? '').trim();
+    if (text.isEmpty) {
+      return null;
+    }
+    if (parseNumber(text) == null) {
+      return '請輸入數字';
+    }
+    return null;
+  }
+
+  /// 選填欄位的值；沒填就是 0
+  double _valueOrZero(TextEditingController controller) {
+    final double? number = parseNumber(controller.text);
+    if (number == null) {
+      return 0;
+    }
+    return number;
+  }
+
   Future<void> _save() async {
     final FormState? form = _formKey.currentState;
     if (form == null || !form.validate()) {
@@ -68,12 +101,19 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
     final double caloriesPerPortion = parseNumber(_calories.text)!;
     final double portion = parseNumber(_portion.text)!;
 
-    // 資料庫存的是「已乘上份數」的總量
+    // 資料庫存的是「已乘上份數」的總量：熱量乘，營養素也要乘
     final int totalCalories = (caloriesPerPortion * portion).round();
+    final Nutrients nutrientsPerPortion = Nutrients(
+      protein: _valueOrZero(_protein),
+      carbs: _valueOrZero(_carbs),
+      fat: _valueOrZero(_fat),
+    );
+    final Nutrients totalNutrients = nutrientsPerPortion.scale(portion);
 
     setState(() {
       _saving = true;
     });
+
     try {
       await DatabaseService.instance.upsertMealFood(
         widget.dateKey,
@@ -81,17 +121,20 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
         name,
         totalCalories,
         portion,
-        Nutrients.zero, // 手動輸入目前沒有營養素
+        totalNutrients,
       );
       widget.onSaved();
       if (!mounted) {
         return;
       }
-      // 存好就清空，方便繼續輸入下一樣
+      // 存好就清空，方便繼續輸入下一樣(營養素也要清，不然下一樣會帶到上一樣的數字)
       form.reset();
       _name.clear();
       _calories.clear();
       _portion.text = '1';
+      _protein.clear();
+      _carbs.clear();
+      _fat.clear();
       FocusScope.of(context).unfocus();
       showSheetMessage(context, '已加入「$name」到${widget.mealTitle}');
     } catch (e) {
@@ -106,6 +149,23 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
         });
       }
     }
+  }
+
+  /// 一個選填營養素的輸入框(放在 Row 裡，外面要包 Expanded)
+  Widget _nutrientField({
+    required TextEditingController controller,
+    required String label,
+    TextInputAction action = TextInputAction.next,
+  }) {
+    return TextFormField(
+      controller: controller,
+      style: const TextStyle(color: DietPalette.textPrimary, fontSize: 16),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: _decimalOnly,
+      textInputAction: action,
+      decoration: sheetInputDecoration(label: label, suffix: '克'),
+      validator: _optionalNumber,
+    );
   }
 
   @override
@@ -160,6 +220,30 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
                   decoration: sheetInputDecoration(label: '份數 *', suffix: '份'),
                   validator: _requiredPositive,
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            '營養素（選填）',
+            style: TextStyle(
+              color: DietPalette.textMuted,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          // 三個框放同一列；Row 裡的輸入框一定要包 Expanded，不然寬度沒有上限會直接報錯
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: _nutrientField(controller: _protein, label: '蛋白質')),
+              const SizedBox(width: 12),
+              Expanded(child: _nutrientField(controller: _carbs, label: '碳水')),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _nutrientField(controller: _fat, label: '脂肪', action: TextInputAction.done),
               ),
             ],
           ),

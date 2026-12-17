@@ -28,7 +28,7 @@ class CalorieGauge extends StatelessWidget {
       height: _height,
       child: Stack(
         alignment: Alignment.center,
-        children: <Widget>[
+        children: [
           CustomPaint(
             size: const Size(_width, _height),
             painter: _GaugePainter(progress: progress, color: color),
@@ -37,7 +37,7 @@ class CalorieGauge extends StatelessWidget {
             padding: const EdgeInsets.only(top: 40),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
+              children: [
                 Icon(Icons.local_fire_department, color: color, size: 28),
                 Text(
                   '$number',
