@@ -14,7 +14,7 @@ class MealCard extends StatelessWidget{
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       height: 120,
       child: Card(
         margin: EdgeInsets.fromLTRB(8, 4, 8, 4),

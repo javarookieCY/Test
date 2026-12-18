@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../database/database_service.dart';
 import 'add_exercise_page.dart';
+import 'explore_plans_page.dart';
 import 'models/exercise_option.dart';
 import 'models/workout_template.dart';
 import 'template_detail_page.dart';
@@ -71,6 +72,37 @@ class _ExercisePageState extends State<ExercisePage>
 
   // 第一階段僅先呈現畫面按鈕，後續步驟再接入實際事件處理。
   static void _noop() {}
+
+  Future<void> _openExplorePlansPage() async {
+    final WorkoutTemplate? addedTemplate =
+        await Navigator.of(context).push<WorkoutTemplate>(
+      MaterialPageRoute<WorkoutTemplate>(
+        builder: (BuildContext context) => const ExplorePlansPage(),
+      ),
+    );
+
+    if (!mounted || addedTemplate == null) {
+      return;
+    }
+
+    if (_useDatabase) {
+      await DatabaseService.instance.insertWorkoutTemplate(addedTemplate);
+      if (!mounted) {
+        return;
+      }
+    }
+
+    setState(() {
+      _templates.insert(0, addedTemplate);
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已新增「${addedTemplate.title}」到我的樣板'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   Future<void> _openAddExercisePage() async {
     final List<ExerciseOption>? selectedOptions =
@@ -187,11 +219,11 @@ class _ExercisePageState extends State<ExercisePage>
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const Padding(
+                Padding(
                   // 頂部標題列的外距：左 16、上 8、右 8、下 0（調整標題列與螢幕邊緣距離改這裡）
-                  padding: EdgeInsets.fromLTRB(16, 8, 8, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
                   child: ExerciseHeader(
-                    onExplorePressed: _noop,
+                    onExplorePressed: _openExplorePlansPage,
                   ),
                 ),
                 // 頂部標題列與下方「+ 新增計劃」按鈕之間的垂直間距（預設 8）

@@ -17,8 +17,8 @@ class WorkoutTemplateCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onMorePressed;
 
-  /// 卡片四個角的圓角半徑（預設 18）
-  static const double _cardRadius = 18;
+  /// 卡片四個角的圓角半徑（預設 4，與「開始訓練」一致）
+  static const double _cardRadius = 4;
 
   @override
   Widget build(BuildContext context) {

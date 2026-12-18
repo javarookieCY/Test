@@ -43,28 +43,30 @@ class ExerciseHeader extends StatelessWidget {
             child: TextButton.icon(
               onPressed: (){},
               style: TextButton.styleFrom(
+                // 按鈕底色（與「開始訓練」相同的藍色）
+                backgroundColor: const Color.fromARGB(255, 31, 134, 236),
                 // 按鈕水波紋／前景顏色
-                foregroundColor: ExercisePalette.textPrimary,
+                foregroundColor: ExercisePalette.onAccent,
                 // 按鈕內距：左右 12、上下 8（調整按鈕可點擊範圍大小）
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                // 按鈕圓角：12
+                // 按鈕圓角：4（與「開始訓練」一致）
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
               icon: const Icon(
                 Icons.record_voice_over,
                 // 圖示顏色與大小（預設 20）
-                color: ExercisePalette.accent,
+                color: ExercisePalette.onAccent,
                 size: 20,
               ),
               label: Text(
                 "紀錄",
-                // 按鈕文字顏色、大小 15、字重 w500
+                // 按鈕文字顏色、大小 16、字重 w600（與「開始訓練」一致）
                 style: const TextStyle(
-                  color: ExercisePalette.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
+                  color: ExercisePalette.onAccent,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -76,28 +78,30 @@ class ExerciseHeader extends StatelessWidget {
             child: TextButton.icon(
               onPressed: onExplorePressed,
               style: TextButton.styleFrom(
+                // 按鈕底色（與「開始訓練」相同的藍色）
+                backgroundColor: const Color.fromARGB(255, 31, 134, 236),
                 // 按鈕水波紋／前景顏色
-                foregroundColor: ExercisePalette.textPrimary,
+                foregroundColor: ExercisePalette.onAccent,
                 // 按鈕內距：左右 12、上下 8（調整按鈕可點擊範圍大小）
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                // 按鈕圓角：12
+                // 按鈕圓角：4（與「開始訓練」一致）
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
               icon: const Icon(
                 Icons.explore,
                 // 圖示顏色與大小（預設 20）
-                color: ExercisePalette.accent,
+                color: ExercisePalette.onAccent,
                 size: 20,
               ),
               label: Text(
                 exploreLabel,
-                // 按鈕文字顏色、大小 15、字重 w500
+                // 按鈕文字顏色、大小 16、字重 w600（與「開始訓練」一致）
                 style: const TextStyle(
-                  color: ExercisePalette.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
+                  color: ExercisePalette.onAccent,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

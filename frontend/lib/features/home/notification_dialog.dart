@@ -158,7 +158,7 @@ class _NotificationRow extends StatelessWidget {
           Switch(
             value: value,         // 目前是開(true)還是關(false)
             onChanged: onChanged, // 撥動時呼叫外面傳進來的 onChanged 函式
-            activeColor: ElementColors.accent, // 開啟時的顏色
+            activeThumbColor: ElementColors.accent, // 開啟時的顏色
           ),
         ],
       ),

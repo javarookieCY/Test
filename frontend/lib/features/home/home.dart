@@ -10,7 +10,6 @@ import 'home_panel.dart';
 import 'meal_summary_card.dart';
 import 'notification_button.dart';
 import 'nutrition_chart.dart';
-import 'week_row.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key, required this.onGoToPage, required this.initialDate, required this.onDateChanged});

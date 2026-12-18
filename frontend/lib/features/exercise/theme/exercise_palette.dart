@@ -26,6 +26,9 @@ abstract final class ExercisePalette {
   /// 主強調色（例如「開始訓練」懸浮按鈕底色、「NEW」徽章底色、輸入框聚焦邊框色）
   static const Color accent = ElementColors.lightUi;
 
+  /// 重要操作按鈕藍色（例如「探索」、「紀錄」、「開始訓練」與「新增到我的樣板」按鈕）
+  static const Color primaryAction = Color.fromARGB(255, 31, 134, 236);
+
   /// 主強調色按鈕上面的文字與圖示顏色（例如「開始訓練」按鈕裡的黑字與 `+` 圖示）
   static const Color onAccent = ElementColors.background;
 
