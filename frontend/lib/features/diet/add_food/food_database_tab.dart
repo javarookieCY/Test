@@ -11,6 +11,7 @@ import '../food/nutrients.dart';
 import '../recognition/dish_classifier.dart';
 import '../recognition/dish_guess_bar.dart';
 import '../theme/diet_palette.dart';
+import 'ask_grams_dialog.dart';
 import 'sheet_style.dart';
 
 /// 分頁二：從既有的食品營養資料庫(food_ref，每 100 克的數值)搜尋，
@@ -145,7 +146,7 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
 
   /// 點了一筆：問吃了幾克，再存進這一餐
   Future<void> _pick(FoodRefItem item) async {
-    final double? grams = await _askGrams(item);
+    final double? grams = await showAskGramsDialog(context, item);
     if (grams == null || !mounted) {
       return;
     }
@@ -161,7 +162,7 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
     );
 
     try {
-      await DatabaseService.instance.upsertMealFood(
+      await DatabaseService.instance.addMealFood(
         widget.dateKey,
         widget.mealTitle,
         item.name,
@@ -186,84 +187,6 @@ class _FoodDatabaseTabState extends State<FoodDatabaseTab> with AutomaticKeepAli
       return grams.toInt().toString();
     }
     return grams.toStringAsFixed(1);
-  }
-
-  /// 跳出對話框問重量(克)，邊打邊顯示換算後的熱量；按取消回傳 null
-  Future<double?> _askGrams(FoodRefItem item) {
-    final TextEditingController gramsController = TextEditingController(text: '100');
-
-    return showDialog<double>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setDialogState) {
-            final double? grams = parseNumber(gramsController.text);
-            String preview = '請輸入大於 0 的重量';
-            bool valid = false;
-            if (grams != null && grams > 0) {
-              valid = true;
-              final int kcal = (item.calories * grams / 100).round();
-              preview = '約 ${formatThousands(kcal)} kcal';
-            }
-
-            VoidCallback? confirm;
-            if (valid) {
-              confirm = () {
-                Navigator.of(dialogContext).pop(grams);
-              };
-            }
-
-            return AlertDialog(
-              backgroundColor: DietPalette.card,
-              title: Text(item.name, style: const TextStyle(color: DietPalette.textPrimary, fontSize: 18)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    '每 100 克 ${item.calories} kcal',
-                    style: const TextStyle(color: DietPalette.textMuted, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: gramsController,
-                    autofocus: true,
-                    style: const TextStyle(color: DietPalette.textPrimary, fontSize: 16),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                    decoration: sheetInputDecoration(label: '吃了多少', suffix: '克'),
-                    onChanged: (String _) {
-                      setDialogState(() {});
-                    },
-                    onSubmitted: (String _) {
-                      confirm?.call();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    preview,
-                    style: const TextStyle(color: DietPalette.accent, fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(dialogContext).pop();
-                  },
-                  child: const Text('取消', style: TextStyle(color: DietPalette.textSecondary)),
-                ),
-                FilledButton(
-                  onPressed: confirm,
-                  style: FilledButton.styleFrom(backgroundColor: DietPalette.accent),
-                  child: const Text('加入'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    ).whenComplete(gramsController.dispose);
   }
 
   @override

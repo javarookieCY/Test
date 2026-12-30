@@ -113,6 +113,98 @@ extension FoodDb on DatabaseService {
     return id;
   }
 
+  Future<void> addMealFood(
+    String date,
+    String mealTitle,
+    String foodName,
+    int calories,
+    double portion,
+    Nutrients nutrients,
+  ) async {
+    final Database db = await getDatabase;
+
+    await db.transaction((Transaction txn) async {
+      final List<Map<String, Object?>> rows = await txn.query(
+        'meal_foods',
+        where: 'date = ? AND meal_title = ? AND food_name = ?',
+        whereArgs: <Object?>[date, mealTitle, foodName],
+        limit: 1,
+      );
+
+      if (rows.isEmpty) {
+        final Map<String, Object?> newValues = <String, Object?>{
+          'date': date,
+          'meal_title': mealTitle,
+          'food_name': foodName,
+          'calories': calories,
+          'portion': portion,
+        };
+        newValues.addAll(nutrients.toMap());
+        await txn.insert('meal_foods', newValues);
+        return;
+      }
+
+      final Map<String, Object?> oldRow = rows.first;
+      final int oldCalories = oldRow['calories'] as int;
+      final num oldPortion = oldRow['portion'] as num;
+      final Nutrients totalNutrients = Nutrients.fromMap(oldRow) + nutrients;
+
+      final Map<String, Object?> totalValues = <String, Object?>{
+        'calories': oldCalories + calories,
+        'portion': oldPortion.toDouble() + portion,
+      };
+      totalValues.addAll(totalNutrients.toMap());
+      await txn.update(
+        'meal_foods',
+        totalValues,
+        where: 'id = ?',
+        whereArgs: <Object?>[oldRow['id']],
+      );
+    });
+  }
+
+  Future<List<FoodItem>> searchPastFoods(String keyword, {int limit = 5}) async {
+    final String trimmedKeyword = keyword.trim();
+    if (trimmedKeyword.isEmpty) {
+      return <FoodItem>[];
+    }
+
+    final Database db = await getDatabase;
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      '''
+      SELECT * FROM meal_foods
+      WHERE id IN (
+        SELECT MAX(id) FROM meal_foods
+        WHERE portion > 0 AND instr(lower(food_name), lower(?)) > 0
+        GROUP BY food_name
+      )
+      ORDER BY
+        CASE WHEN instr(lower(food_name), lower(?)) = 1 THEN 0 ELSE 1 END,
+        id DESC
+      LIMIT ?
+      ''',
+      <Object?>[trimmedKeyword, trimmedKeyword, limit],
+    );
+
+    final List<FoodItem> foods = <FoodItem>[];
+    for (final Map<String, Object?> row in rows) {
+      final int totalCalories = row['calories'] as int;
+      final num portion = row['portion'] as num;
+      final Nutrients perPortion = Nutrients.fromMap(row).scale(1 / portion);
+      final FoodItem food = FoodItem(
+        name: row['food_name'] as String,
+        calories: (totalCalories / portion).round(),
+        protein: perPortion.protein,
+        carbs: perPortion.carbs,
+        fat: perPortion.fat,
+        fiber: perPortion.fiber,
+        sodium: perPortion.sodium,
+      );
+      foods.add(food);
+    }
+    return foods;
+  }
+
   /// 刪除某天某餐的某樣食物，回傳刪掉幾筆
   Future<int> deleteMealFood(String date, String mealTitle, String foodName) async {
     final Database db = await getDatabase;

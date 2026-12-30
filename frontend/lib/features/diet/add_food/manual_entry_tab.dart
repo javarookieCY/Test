@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../database/database_service.dart';
+import '../food/food_item.dart';
 import '../food/nutrients.dart';
 import '../theme/diet_palette.dart';
+import 'past_food_list.dart';
 import 'sheet_style.dart';
 
 /// 分頁一：手動輸入。
@@ -36,6 +38,9 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
 
   bool _saving = false;
 
+  final FocusNode _nameFocus = FocusNode();
+  FoodItem? _pickedFood;
+
   // 切到別的分頁再切回來時，已經打的字不要不見
   @override
   bool get wantKeepAlive => true;
@@ -49,6 +54,7 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     _calories.dispose();
     _portion.dispose();
     _protein.dispose();
@@ -91,6 +97,26 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
     return number;
   }
 
+  String _nutrientText(double value) {
+    if (value == 0) {
+      return '';
+    }
+    final double rounded = (value * 10).round() / 10;
+    if (rounded == rounded.roundToDouble()) {
+      return rounded.toInt().toString();
+    }
+    return rounded.toString();
+  }
+
+  void _pickPastFood(FoodItem food) {
+    _calories.text = food.calories.toString();
+    _protein.text = _nutrientText(food.protein);
+    _carbs.text = _nutrientText(food.carbs);
+    _fat.text = _nutrientText(food.fat);
+    FocusScope.of(context).unfocus();
+    _pickedFood = food;
+  }
+
   Future<void> _save() async {
     final FormState? form = _formKey.currentState;
     if (form == null || !form.validate()) {
@@ -103,10 +129,19 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
 
     // 資料庫存的是「已乘上份數」的總量：熱量乘，營養素也要乘
     final int totalCalories = (caloriesPerPortion * portion).round();
+    double fiber = 0;
+    double sodium = 0;
+    final FoodItem? pickedFood = _pickedFood;
+    if (pickedFood != null && pickedFood.name == name) {
+      fiber = pickedFood.fiber;
+      sodium = pickedFood.sodium;
+    }
     final Nutrients nutrientsPerPortion = Nutrients(
       protein: _valueOrZero(_protein),
       carbs: _valueOrZero(_carbs),
       fat: _valueOrZero(_fat),
+      fiber: fiber,
+      sodium: sodium,
     );
     final Nutrients totalNutrients = nutrientsPerPortion.scale(portion);
 
@@ -115,7 +150,7 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
     });
 
     try {
-      await DatabaseService.instance.upsertMealFood(
+      await DatabaseService.instance.addMealFood(
         widget.dateKey,
         widget.mealTitle,
         name,
@@ -135,6 +170,7 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
       _protein.clear();
       _carbs.clear();
       _fat.clear();
+      _pickedFood = null;
       FocusScope.of(context).unfocus();
       showSheetMessage(context, '已加入「$name」到${widget.mealTitle}');
     } catch (e) {
@@ -180,16 +216,33 @@ class _ManualEntryTabState extends State<ManualEntryTab> with AutomaticKeepAlive
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: <Widget>[
-          TextFormField(
-            controller: _name,
-            style: inputStyle,
-            textInputAction: TextInputAction.next,
-            decoration: sheetInputDecoration(label: '食物名稱 *', hint: '例如：雞腿便當'),
-            validator: (String? value) {
-              if ((value ?? '').trim().isEmpty) {
-                return '請輸入食物名稱';
-              }
-              return null;
+          RawAutocomplete<FoodItem>(
+            textEditingController: _name,
+            focusNode: _nameFocus,
+            displayStringForOption: (FoodItem food) {
+              return food.name;
+            },
+            optionsBuilder: (TextEditingValue value) {
+              return DatabaseService.instance.searchPastFoods(value.text);
+            },
+            onSelected: _pickPastFood,
+            fieldViewBuilder: (BuildContext context, TextEditingController controller, FocusNode focusNode, VoidCallback onSubmitted) {
+              return TextFormField(
+                controller: controller,
+                focusNode: focusNode,
+                style: inputStyle,
+                textInputAction: TextInputAction.next,
+                decoration: sheetInputDecoration(label: '食物名稱 *', hint: '例如：雞腿便當'),
+                validator: (String? value) {
+                  if ((value ?? '').trim().isEmpty) {
+                    return '請輸入食物名稱';
+                  }
+                  return null;
+                },
+              );
+            },
+            optionsViewBuilder: (BuildContext context, AutocompleteOnSelected<FoodItem> onSelected, Iterable<FoodItem> foods) {
+              return PastFoodList(foods: foods.toList(), onPick: onSelected);
             },
           ),
           const SizedBox(height: 16),
